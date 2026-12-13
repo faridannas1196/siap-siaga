@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
 
 const navLinks = [
-  { label: 'Dashboard', target: 'dashboard' },
-  { label: 'Fitur Utama', target: 'fitur' },
+  { label: 'Beranda', target: 'dashboard' },
+  { label: 'Informasi', target: 'fitur' },
   { label: 'Peta', target: 'peta' },
   { label: 'Cara Kerja', target: 'cara-kerja' },
-  { label: 'Status', target: 'status' },
+  { label: 'Sumber Data', target: 'status' },
 ];
 
 export default function PublicNavbar() {

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Users, AlertTriangle, ShieldAlert, TrendingUp, Layers, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { recentActivity } from '../../data/adminData';
 import DisasterMap from '../../components/DisasterMap';
+import MagmaForecastLegend from '../../components/MagmaForecastLegend';
 import { userService } from '../../services/userService';
 import { reportService } from '../../services/reportService';
 
@@ -99,7 +100,8 @@ export default function AdminDashboard() {
             </Link>
           </div>
 
-          <DisasterMap mode="admin" height="340px" />
+          <DisasterMap mode="admin" height="340px" hideSourceNote />
+          <MagmaForecastLegend />
         </div>
 
         {/* Recent Activity Feed */}

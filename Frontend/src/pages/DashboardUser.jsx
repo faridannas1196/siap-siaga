@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import DashboardNavbar from '../components/DashboardNavbar';
 import DisasterMap from '../components/DisasterMap';
+import MagmaForecastLegend from '../components/MagmaForecastLegend';
 import { useAuth } from '../context/AuthContext';
 import { reportService } from '../services/reportService';
 import { alertService } from '../services/alertService';
@@ -130,8 +131,10 @@ export default function DashboardUser() {
             <DisasterMap
               mode="user"
               height="480px"
+              hideSourceNote
               onSelectReport={(report) => setSelectedReportPreview(report)}
             />
+            <MagmaForecastLegend />
           </div>
 
           {/* Right column: Risk & Weather Info */}

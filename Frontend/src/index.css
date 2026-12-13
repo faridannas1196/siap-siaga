@@ -17,6 +17,12 @@ body {
 
 html {
   scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
 }
 
 .fade-in-element {
@@ -29,6 +35,13 @@ html {
 .fade-in-element.visible {
   opacity: 1;
   transform: translateY(0);
+}
+
+.hero-indonesia-map {
+  opacity: 0.24;
+  filter: drop-shadow(0 14px 24px rgba(200, 30, 44, 0.14));
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 18%, transparent 44%, transparent 56%, #000 82%, #000 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 18%, transparent 44%, transparent 56%, #000 82%, #000 100%);
 }
 
 .button-scale {

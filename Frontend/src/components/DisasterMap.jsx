@@ -20,6 +20,7 @@ import {
   Clock
 } from 'lucide-react';
 import { reportService } from '../services/reportService';
+import { magmaService } from '../services/magmaService';
 
 import { API_URL } from '../config';
 
@@ -47,6 +48,39 @@ const BASE_LAYERS = {
 };
 
 const DEFAULT_BASE_LAYER = 'satelit';
+
+const MAGMA_MAP_LAYERS = [
+  { id: 'KRB_GA_2023_KSP', label: 'KRB Gunungapi', group: 'Gunung api' },
+  { id: 'ga_rek', label: 'Zona rekomendasi Gunungapi', group: 'Gunung api' },
+  { id: 'zkgt_indonesia', label: 'Zona kerentanan gerakan tanah', group: 'Gerakan tanah' },
+  { id: 'krb_gempa_bumi_indonesia', label: 'KRB Gempa bumi', group: 'Gempa bumi' },
+  { id: 'krb_tsunami_indonesia', label: 'KRB Tsunami', group: 'Tsunami' },
+  { id: 'peta_potensi_tsunami_indonesia', label: 'Potensi Tsunami', group: 'Tsunami' },
+  {
+    id: `prakiraan_${new Date().getFullYear()}_${new Date().getMonth() + 1}`,
+    label: 'Prakiraan bulan ini',
+    group: 'Gerakan tanah',
+  },
+];
+
+function formatHazardValue(kind, hazard) {
+  if (!hazard) return 'Tidak tercakup pada layer zona yang tersedia';
+  if (kind === 'volcano') {
+    const level = hazard.indga ? ` · KRB ${hazard.indga}` : '';
+    return `${hazard.namobj || 'Zona Gunungapi'}${level}`;
+  }
+  if (kind === 'volcano_advisory') {
+    return hazard.remark || 'Pemodelan tambahan MAGMA; bukan tingkat KRB resmi.';
+  }
+  if (kind === 'ground_movement') {
+    return [hazard.unsur, hazard.wilayah || hazard.zona].filter(Boolean).join(' · ') || 'Zona gerakan tanah';
+  }
+  if (kind === 'earthquake') return hazard.kelas || hazard.namobj || 'Zona rawan gempa bumi';
+  if (kind === 'tsunami') {
+    return [hazard.unsur, hazard.wilayah, hazard.tahun].filter(Boolean).join(' · ') || 'Zona rawan tsunami';
+  }
+  return 'Informasi tersedia';
+}
 
 function createBaseLayer(key) {
   const config = BASE_LAYERS[key] || BASE_LAYERS[DEFAULT_BASE_LAYER];
@@ -112,7 +146,8 @@ export default function DisasterMap({
   height = '340px',
   onSelectReport = null,
   focusLocation = null,
-  className = ''
+  className = '',
+  hideSourceNote = false
 }) {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
@@ -128,6 +163,15 @@ export default function DisasterMap({
   const [mapLoaded, setMapLoaded] = useState(false);
   const [baseLayer, setBaseLayer] = useState(DEFAULT_BASE_LAYER);
   const [showLayerMenu, setShowLayerMenu] = useState(false);
+  const [showMagmaMenu, setShowMagmaMenu] = useState(false);
+  const [activeMagmaLayer, setActiveMagmaLayer] = useState(null);
+  const magmaLayerRef = useRef(null);
+  const [volcanoStatus, setVolcanoStatus] = useState(null);
+  const [volcanoStatusError, setVolcanoStatusError] = useState('');
+  const [volcanoStatusCheckedAt, setVolcanoStatusCheckedAt] = useState(null);
+  const [locationHazards, setLocationHazards] = useState(null);
+  const [locationHazardError, setLocationHazardError] = useState('');
+  const [locationHazardLoading, setLocationHazardLoading] = useState(false);
   const [earthquake, setEarthquake] = useState(null);
   const [showEarthquake, setShowEarthquake] = useState(true);
 
@@ -183,6 +227,48 @@ export default function DisasterMap({
     baseLayerRef.current = group;
   }, [baseLayer]);
 
+  useEffect(() => {
+    let cancelled = false;
+    magmaService.getVolcanoStatus()
+      .then((result) => {
+        if (!cancelled) {
+          setVolcanoStatus(result.data?.latest || result.data?.gunung_api?.original || null);
+          setVolcanoStatusCheckedAt(result.checkedAt || null);
+          setVolcanoStatusError('');
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) setVolcanoStatusError(error.message);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    magmaLayerRef.current?.remove();
+    magmaLayerRef.current = null;
+    if (activeMagmaLayer) {
+      magmaLayerRef.current = L.tileLayer.wms(`${API_URL}/magma/map-layer/wms`, {
+        layers: `pmbgi:${activeMagmaLayer}`,
+        format: 'image/png',
+        transparent: true,
+        version: '1.1.1',
+        srs: 'EPSG:3857',
+        tiled: true,
+        opacity: 0.68,
+        zIndex: 450,
+        attribution: 'MAGMA Indonesia, PVMBG',
+      }).addTo(map);
+    }
+
+    return () => {
+      magmaLayerRef.current?.remove();
+      magmaLayerRef.current = null;
+    };
+  }, [activeMagmaLayer, mapLoaded]);
+
   // Gempa bumi terkini dari BMKG
   useEffect(() => {
     let cancelled = false;
@@ -219,9 +305,24 @@ export default function DisasterMap({
   }, [mode]);
 
   // Request User Location GPS
-  const handleGetLocation = () => {
+  const loadLocationHazards = async (coordinates) => {
+    setLocationHazardLoading(true);
+    setLocationHazardError('');
+    try {
+      const result = await magmaService.checkLocation(coordinates[0], coordinates[1]);
+          setLocationHazards(result.data ? { ...result.data, checkedAt: result.checkedAt } : null);
+    } catch (error) {
+      setLocationHazards(null);
+      setLocationHazardError(error.message);
+    } finally {
+      setLocationHazardLoading(false);
+    }
+  };
+
+  const handleGetLocation = (checkHazards = false) => {
     if (!navigator.geolocation) {
       setGpsError('Browser tidak mendukung fitur GPS.');
+      if (checkHazards) setLocationHazardError('Browser tidak mendukung fitur lokasi.');
       return;
     }
 
@@ -234,6 +335,7 @@ export default function DisasterMap({
         const userPos = [latitude, longitude];
         setUserLocation(userPos);
         setGpsLoading(false);
+        if (checkHazards) loadLocationHazards(userPos);
 
         if (mapInstanceRef.current) {
           mapInstanceRef.current.flyTo(userPos, 14, { duration: 1.2 });
@@ -243,9 +345,18 @@ export default function DisasterMap({
         console.warn('GPS location error:', error);
         setGpsLoading(false);
         setGpsError('Akses lokasi GPS ditolak/tidak aktif.');
+        if (checkHazards) setLocationHazardError('Akses lokasi ditolak atau tidak aktif. Izinkan lokasi, lalu coba lagi.');
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
+  };
+
+  const handleCheckLocationHazards = () => {
+    if (userLocation) {
+      loadLocationHazards(userLocation);
+    } else {
+      handleGetLocation(true);
+    }
   };
 
   // Otomatis minta lokasi saat komponen pertama kali terpasang
@@ -424,71 +535,189 @@ export default function DisasterMap({
       {/* Map Element Container */}
       <div ref={mapContainerRef} className="w-full h-full z-0" />
 
-      {/* Top bar for report and earthquake layers */}
-      <div className="absolute top-3 left-3 right-14 z-10 flex items-center justify-between gap-2 pointer-events-none [&>*]:pointer-events-auto">
-        {/* Ujung Kanan: Filter Layer & Pilihan Peta (Hanya untuk mode login / non-public) */}
+      {/* MAGMA hazard layers and location awareness */}
+      <div className="absolute top-3 left-3 right-14 z-20 flex flex-wrap items-start gap-1.5 pointer-events-none [&>*]:pointer-events-auto">
         {mode !== 'public' && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-          {/* Toggle Reports Layer */}
+          <>
+            <button
+              onClick={() => setShowReports(!showReports)}
+              className={`px-2.5 py-1.5 rounded-xl border shadow-md text-xs font-semibold flex items-center gap-1.5 transition ${
+                showReports ? 'bg-brand-red text-white border-brand-red hover:bg-red-700' : 'bg-white/95 text-gray-600 border-gray-200 hover:bg-white'
+              }`}
+              title="Tampilkan/Sembunyikan Laporan Warga"
+            >
+              <Droplets size={13} />
+              <span className="hidden sm:inline">Laporan</span>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${showReports ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600 font-bold'}`}>
+                {reports.length}
+              </span>
+            </button>
+            {earthquake && (
+              <button
+                onClick={() => setShowEarthquake(!showEarthquake)}
+                className={`px-2.5 py-1.5 rounded-xl border shadow-md text-xs font-semibold flex items-center gap-1.5 transition ${
+                  showEarthquake ? 'bg-red-600 text-white border-red-600 hover:bg-red-700' : 'bg-white/95 text-gray-600 border-gray-200 hover:bg-white'
+                }`}
+                title="Tampilkan/Sembunyikan Gempa Terkini BMKG"
+              >
+                <Activity size={13} />
+                <span className="hidden sm:inline">Gempa</span>
+              </button>
+            )}
+          </>
+        )}
+
+        <div className="relative">
           <button
-            onClick={() => setShowReports(!showReports)}
-            className={`px-2.5 py-1.5 rounded-xl border shadow-md text-xs font-semibold flex items-center gap-1.5 transition shrink-0 ${
-              showReports
-                ? 'bg-brand-red text-white border-brand-red hover:bg-red-700'
-                : 'bg-white/95 text-gray-600 border-gray-200 hover:bg-white'
+            type="button"
+            onClick={() => setShowMagmaMenu((visible) => !visible)}
+            className={`px-2.5 py-1.5 rounded-xl border shadow-md text-xs font-semibold flex items-center gap-1.5 transition ${
+              activeMagmaLayer ? 'bg-blue-600 text-white border-blue-600' : 'bg-white/95 text-gray-700 border-gray-200 hover:bg-white'
             }`}
-            title="Tampilkan/Sembunyikan Laporan Warga"
+            aria-expanded={showMagmaMenu}
+            title="Pilih layer bahaya geologi MAGMA"
           >
-            <Droplets size={13} />
-            <span className="hidden sm:inline">Laporan</span>
-            <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-              showReports ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600 font-bold'
-            }`}>
-              {reports.length}
-            </span>
+            <Layers size={14} />
+            <span>Layer MAGMA</span>
           </button>
 
-          {/* Toggle Gempa BMKG Layer */}
-          {earthquake && (
-            <button
-              onClick={() => setShowEarthquake(!showEarthquake)}
-              className={`px-2.5 py-1.5 rounded-xl border shadow-md text-xs font-semibold flex items-center gap-1.5 transition shrink-0 ${
-                showEarthquake
-                  ? 'bg-red-600 text-white border-red-600 hover:bg-red-700'
-                  : 'bg-white/95 text-gray-600 border-gray-200 hover:bg-white'
-              }`}
-              title="Tampilkan/Sembunyikan Gempa Terkini BMKG"
-            >
-              <Activity size={13} />
-              <span className="hidden sm:inline">Gempa</span>
-            </button>
-          )}
+          {showMagmaMenu && (
+            <div className="absolute top-11 left-0 w-72 max-h-[min(70vh,440px)] overflow-y-auto rounded-2xl border border-gray-200 bg-white/95 p-2 shadow-2xl backdrop-blur-md">
+              <div className="flex items-center justify-between px-2 py-1.5">
+                <div>
+                  <p className="text-xs font-bold text-gray-900">Layer Aktif</p>
+                  <p className="text-[10px] text-gray-500">Peta kerawanan MAGMA</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveMagmaLayer(null)}
+                  className="rounded-lg px-2 py-1 text-[10px] font-semibold text-blue-700 hover:bg-blue-50"
+                >
+                  Matikan layer
+                </button>
+              </div>
 
+              {volcanoStatus && (
+                <div className="my-1 rounded-xl bg-blue-50 px-3 py-2">
+                  <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-blue-800">Aktivitas gunung api</p>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+                    {volcanoStatus.map((item) => (
+                      <p key={item.level} className="text-[10px] text-gray-700">
+                        {item.status}: <strong>{item.jumlah}</strong>
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {volcanoStatusError && (
+                <p className="my-1 rounded-lg bg-amber-50 px-2.5 py-2 text-[10px] text-amber-800">{volcanoStatusError}</p>
+              )}
+
+              <div className="space-y-1">
+                {MAGMA_MAP_LAYERS.map((layer) => {
+                  const isActive = activeMagmaLayer === layer.id;
+                  return (
+                    <button
+                      key={layer.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveMagmaLayer(isActive ? null : layer.id);
+                        setShowMagmaMenu(false);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition ${isActive ? 'bg-blue-50 text-blue-800' : 'text-gray-700 hover:bg-gray-100'}`}
+                    >
+                      <span>
+                        <span className="block text-xs font-semibold">{layer.label}</span>
+                        <span className="block text-[10px] text-gray-500">{layer.group}</span>
+                      </span>
+                      {isActive && <CheckCircle2 size={15} className="text-blue-600" />}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 border-t border-gray-100 px-2 pt-2 text-[9px] leading-relaxed text-gray-500">
+                Sumber: MAGMA Indonesia, PVMBG. Peta mengikuti pembaruan pada sumber MAGMA.
+              </p>
+            </div>
+          )}
+<<<<<<< HEAD
+
+=======
+>>>>>>> 207f745 (Update Progress Reza. Tampilan, penarikan api dll)
         </div>
+
+        <button
+          type="button"
+          onClick={handleCheckLocationHazards}
+          disabled={gpsLoading || locationHazardLoading}
+          className="px-2.5 py-1.5 rounded-xl border border-gray-200 bg-white/95 shadow-md text-xs font-semibold text-gray-700 flex items-center gap-1.5 transition hover:bg-white disabled:opacity-60"
+          title="Periksa zona bahaya geologi di lokasi Anda"
+        >
+          {(gpsLoading || locationHazardLoading)
+            ? <Loader2 size={13} className="animate-spin text-blue-600" />
+            : <Crosshair size={13} className="text-blue-600" />}
+          <span>Cek lokasi</span>
+        </button>
+
+        {mode !== 'public' && (
+          <button
+            type="button"
+            onClick={handleGetLocation}
+            disabled={gpsLoading}
+            className={`px-2.5 py-1.5 rounded-xl border shadow-md text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 disabled:opacity-50 ${
+              userLocation
+                ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                : 'bg-white/95 text-gray-700 border-gray-200 hover:bg-white'
+            }`}
+            title="Pusatkan ke Posisi Saya"
+          >
+            {gpsLoading ? <Loader2 size={13} className="animate-spin text-blue-600" /> : <Crosshair size={13} className={userLocation ? 'text-blue-600' : 'text-gray-500'} />}
+            <span>Lokasi Saya</span>
+          </button>
         )}
       </div>
 
-      {/* Lokasi Saya Button: Hanya untuk mode login / non-public */}
-      {mode !== 'public' && (
-        <div className="absolute top-[50px] right-14 z-10 pointer-events-auto">
-        <button
-          onClick={handleGetLocation}
-          disabled={gpsLoading}
-          className={`px-2.5 py-1.5 rounded-xl border shadow-md text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 disabled:opacity-50 ${
-            userLocation
-              ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 shadow-blue-50'
-              : 'bg-white/95 hover:bg-white text-gray-700 border-gray-200'
-          }`}
-          title="Pusatkan ke Posisi Saya"
-        >
-          {gpsLoading ? (
-            <Loader2 size={13} className="animate-spin text-brand-red" />
+      {(locationHazards || locationHazardError) && (
+        <div className="absolute bottom-[76px] left-3 z-20 w-[min(19rem,calc(100%-1.5rem))] rounded-2xl border border-gray-200 bg-white/95 p-3 shadow-xl backdrop-blur-md">
+          <div className="mb-2 flex items-start justify-between gap-2">
+            <div>
+              <p className="flex items-center gap-1.5 text-xs font-bold text-gray-900">
+                <ShieldAlert size={14} className="text-blue-600" /> Geohazard Location Awareness
+              </p>
+              {locationHazards && (
+                <p className="mt-0.5 text-[10px] text-gray-500">
+                  {[locationHazards.kab_kota, locationHazards.provinsi].filter(Boolean).join(', ')}
+                </p>
+              )}
+            </div>
+            <button type="button" onClick={() => { setLocationHazards(null); setLocationHazardError(''); }} className="text-xs text-gray-400 hover:text-gray-700" aria-label="Tutup hasil lokasi">✕</button>
+          </div>
+          {locationHazardError ? (
+            <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-[10px] text-amber-800">{locationHazardError}</p>
           ) : (
-            <Crosshair size={13} className={userLocation ? 'text-blue-600' : 'text-gray-500'} />
+            <div className="grid grid-cols-2 gap-1.5">
+              {[
+                ['Gunungapi', 'volcano'],
+                ['Gerakan tanah', 'ground_movement'],
+                ['Gempa bumi', 'earthquake'],
+                ['Tsunami', 'tsunami'],
+              ].map(([label, key]) => (
+                <div key={key} className="rounded-lg bg-gray-50 px-2 py-1.5">
+                  <p className="text-[9px] font-semibold uppercase tracking-wide text-gray-500">{label}</p>
+                  <p className="mt-0.5 line-clamp-2 text-[10px] font-medium text-gray-800">{formatHazardValue(key, locationHazards[key])}</p>
+                </div>
+              ))}
+              {locationHazards.volcano_advisory && (
+                <p className="col-span-2 rounded-lg bg-amber-50 px-2 py-1.5 text-[10px] text-amber-900">
+                  Pemodelan gunungapi: {formatHazardValue('volcano_advisory', locationHazards.volcano_advisory)}
+                </p>
+              )}
+            </div>
           )}
-          <span>Lokasi Saya</span>
-        </button>
-      </div>
+          <p className="mt-2 border-t border-gray-100 pt-1.5 text-[9px] leading-relaxed text-gray-500">
+            MAGMA Indonesia, PVMBG{locationHazards?.checkedAt ? ` · Dicek ${new Date(locationHazards.checkedAt).toLocaleString('id-ID')}` : ''}. Aplikasi ini bukan kanal peringatan resmi PVMBG.
+          </p>
+        </div>
       )}
 
       {/* Tombol Layer Peta (Ujung Kiri Bawah - seperti Google Maps) */}
@@ -565,6 +794,11 @@ export default function DisasterMap({
           </span>
         )}
       </div>
+      {!hideSourceNote && (
+        <div className="absolute bottom-1 left-1/2 z-10 max-w-[64%] -translate-x-1/2 rounded-md bg-white/90 px-2 py-1 text-center text-[8px] leading-tight text-gray-600 shadow-sm">
+          MAGMA Indonesia, PVMBG{volcanoStatusCheckedAt ? ` · Data status diambil ${new Date(volcanoStatusCheckedAt).toLocaleString('id-ID')}` : ''} · Bukan kanal peringatan resmi PVMBG
+        </div>
+      )}
     </div>
   );
 }

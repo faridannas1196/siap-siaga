@@ -7,37 +7,36 @@ import DisasterMap from '../components/DisasterMap';
 const features = [
   {
     icon: LayoutDashboard,
-    title: 'Dashboard Interaktif',
-    desc: 'Pantau situasi di sekitar Anda melalui visualisasi data real-time yang mudah dipahami.',
+    title: 'Peta Bahaya Geologi',
+    desc: 'Jelajahi informasi geospasial MAGMA untuk memahami konteks bahaya di suatu wilayah.',
   },
   {
     icon: BellRing,
-    title: 'Peringatan Dini',
-    desc: 'Terima notifikasi otomatis saat potensi bencana terdeteksi di sekitar area Anda.',
+    title: 'Kenali Zona Wilayah',
+    desc: 'Gunakan layer kawasan rawan dan zona rekomendasi sebagai referensi kesiapsiagaan.',
   },
   {
     icon: BookOpenCheck,
     title: 'Edukasi & Panduan',
-    desc: 'Pelajari langkah-langkah mitigasi dan tindakan darurat yang tepat sebelum bencana terjadi.',
+    desc: 'Temukan panduan untuk menyiapkan diri dan merespons risiko bencana dengan lebih baik.',
   },
 ];
 
 const steps = [
-  { icon: Database, title: 'Pengumpulan Data', desc: 'Laporan masyarakat dan informasi kebencanaan dihimpun dalam satu platform.' },
-  { icon: BrainCircuit, title: 'Analisis AI', desc: 'Data diproses dan dianalisis untuk mendeteksi potensi risiko bencana.' },
-  { icon: BellRing, title: 'Penyebaran Informasi', desc: 'Peringatan dini disampaikan kepada masyarakat yang terdampak.' },
-  { icon: ShieldCheck, title: 'Panduan Mitigasi', desc: 'Pengguna mendapatkan panduan langkah mitigasi yang tepat dan cepat.' },
+  { icon: Database, title: 'Informasi Terhimpun', desc: 'Data geospasial MAGMA, informasi BMKG, dan laporan warga tersedia dalam satu platform.' },
+  { icon: BrainCircuit, title: 'Pahami Konteks Wilayah', desc: 'Gunakan peta dan informasi yang tersedia untuk mengenali kondisi wilayah.' },
+  { icon: BellRing, title: 'Informasi Beratribusi', desc: 'Kenali sumber informasi agar dapat menelusuri konteks dan pembaruannya.' },
+  { icon: ShieldCheck, title: 'Panduan Mitigasi', desc: 'Pelajari langkah kesiapsiagaan yang relevan dengan risiko di sekitar Anda.' },
 ];
 
 const stats = [
-  { value: '98.5%', label: 'Akurasi Prediksi' },
-  { value: '15', label: 'Titik Monitor Aktif' },
-  { value: '50', label: 'Peringatan Aktif' },
+  { value: 'MAGMA', label: 'Layer Geospasial' },
+  { value: 'BMKG', label: 'Informasi Gempa' },
+  { value: 'Warga', label: 'Laporan Kejadian' },
 ];
 
 export default function LandingPage() {
   const [isMapExpanded, setIsMapExpanded] = useState(false);
-
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') setIsMapExpanded(false);
@@ -81,37 +80,35 @@ export default function LandingPage() {
       <PublicNavbar />
 
       {/* Hero */}
-      <section id="dashboard" className="fade-in-element max-w-3xl mx-auto px-6 py-20 text-center">
+      <section id="dashboard" className="fade-in-element relative isolate flex min-h-[calc(100vh-4rem)] w-full items-center justify-center overflow-hidden px-6 py-20 text-center">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-20 flex items-center justify-center overflow-hidden bg-white">
+          <img src="/indonesia-map.svg" alt="" className="hero-indonesia-map h-full w-full object-contain" />
+        </div>
+        <div className="relative z-10 mx-auto max-w-5xl">
+          <h1 className="mt-8 text-4xl sm:text-5xl md:text-5xl font-extrabold text-gray-900 leading-tight">
+            Kenali ancaman di sekitar.<br />Siapkan langkah berikutnya.
+          </h1>
+          <p className="mx-auto mt-6 text-base sm:text-lg md:text-lg text-gray-600 max-w-2xl leading-relaxed">
+            Peta bahaya geologi dan informasi kebencanaan MAGMA membantu Anda memahami kondisi wilayah dan merencanakan kesiapsiagaan.
+          </p>
 
-        <h1 className="mt-8 text-4xl sm:text-5xl md:text-6xl font-extrabold text-gray-900 leading-tight">
-          Mitigasi cepat, keputusan lebih siap.
-        </h1>
-        <p className="mx-auto mt-6 text-base sm:text-lg md:text-lg text-gray-600 max-w-2xl leading-relaxed">
-          Dapatkan peringatan dini, panduan mitigasi, dan informasi situasi real-time dalam satu platform yang mudah digunakan.
-        </p>
-
-        <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-          <Link
-            to="/register"
-            className="button-scale inline-flex items-center justify-center rounded-full bg-red-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-red-200 transition-colors duration-200 hover:bg-red-700"
-          >
-            Mulai Sekarang
-          </Link>
-          <Link
-            to="/fitur"
-            className="button-scale inline-flex items-center justify-center rounded-full border border-red-600 bg-white px-6 py-3 text-sm font-semibold text-red-600 transition-colors duration-200 hover:border-red-700 hover:text-red-700"
-          >
-            Lihat Fitur
-          </Link>
+          <div className="mt-10 flex justify-center">
+            <Link
+              to="/register"
+              className="button-scale inline-flex items-center justify-center rounded-full bg-red-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-red-200 transition-colors duration-200 hover:bg-red-700"
+            >
+              Mulai Siap Siaga
+            </Link>
+          </div>
         </div>
       </section>
 
       {/* Fitur Utama */}
       <section id="fitur" className="fade-in-element max-w-6xl mx-auto px-6 py-16 text-center">
-        <h2 className="text-3xl sm:text-4xl font-bold text-gray-900">Alur Pelaporan Presisi</h2>
+        <h2 className="text-3xl sm:text-4xl font-bold text-gray-900">Kenali Informasi Kebencanaan</h2>
         <div className="mx-auto mt-4 h-1.5 w-24 rounded-full bg-red-600"></div>
         <p className="mx-auto mt-4 text-gray-500 max-w-2xl text-sm sm:text-base leading-relaxed">
-          Lakukan pelaporan secara cepat dan tepat dengan alur yang jelas, validasi otomatis, serta update real-time.
+          Siap Siaga menghubungkan informasi geospasial MAGMA, informasi gempa BMKG, edukasi, dan laporan masyarakat.
         </p>
 
         <div className="relative mt-14">
@@ -158,11 +155,11 @@ export default function LandingPage() {
           <div className="lg:col-span-5 text-left">
 
             <h2 className="mt-5 text-3xl sm:text-4xl font-extrabold text-gray-900 leading-tight">
-              Peta Pemantauan Wilayah & Potensi Risiko Bencana
+              Peta Informasi Bahaya dan Kondisi Wilayah
             </h2>
 
             <p className="mt-4 text-sm sm:text-base text-gray-600 leading-relaxed">
-              Pantau laporan kejadian bencana dari masyarakat dan aktivitas gempa terkini BMKG dalam satu peta terintegrasi.
+              Jelajahi peta geospasial MAGMA, informasi gempa BMKG, dan laporan masyarakat untuk memahami konteks wilayah.
             </p>
 
             {/* Highlight Fitur Peta */}
@@ -172,8 +169,8 @@ export default function LandingPage() {
                   <Activity size={16} />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-gray-900">Informasi Bencana Terkini</p>
-                  <p className="text-xs text-gray-500 mt-0.5">Lihat laporan warga dan informasi gempa dari BMKG.</p>
+                  <p className="text-sm font-bold text-gray-900">Layer Geospasial MAGMA</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Lihat informasi kawasan rawan dan zona rekomendasi yang tersedia.</p>
                 </div>
               </div>
 
@@ -182,8 +179,8 @@ export default function LandingPage() {
                   <Activity size={16} />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-gray-900">Laporan Warga & BMKG Terkini</p>
-                  <p className="text-xs text-gray-500 mt-0.5">Titik banjir, kebakaran, dan longsor tervalidasi lengkap dengan data gempa bumi.</p>
+                  <p className="text-sm font-bold text-gray-900">Informasi BMKG & Laporan Warga</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Pahami sumber dan konteks informasi yang ditampilkan di peta.</p>
                 </div>
               </div>
 
@@ -192,8 +189,8 @@ export default function LandingPage() {
                   <Layers size={16} />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-gray-900">3 Mode Peta Interaktif</p>
-                  <p className="text-xs text-gray-500 mt-0.5">Ganti mode Default jalanan, Citra Satelit, dan Terrain topografi sesuka Anda.</p>
+                  <p className="text-sm font-bold text-gray-900">Eksplorasi Peta Interaktif</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Jelajahi informasi peta dan sesuaikan tampilan untuk melihat wilayah.</p>
                 </div>
               </div>
             </div>
@@ -224,9 +221,9 @@ export default function LandingPage() {
       <section id="cara-kerja" className="fade-in-element max-w-6xl mx-auto px-6 py-16 text-center">
         <div className="flex flex-col items-center gap-4 lg:flex-row lg:justify-between lg:items-end">
           <div className="text-left w-full lg:w-2/3 mx-auto lg:mx-0">
-            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900">Alur Pelaporan</h2>
+            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900">Cara Menggunakan Siap Siaga</h2>
             <p className="mt-3 text-gray-500 max-w-2xl text-sm sm:text-base leading-relaxed">
-              Ikuti langkah mudah untuk melaporkan kejadian secara presisi dan dapatkan tanggapan cepat.
+              Mulai dari mengenali informasi, memahami kondisi wilayah, hingga menyiapkan langkah mitigasi.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -268,9 +265,9 @@ export default function LandingPage() {
       {/* Status */}
       <section id="status" className="fade-in-element max-w-6xl mx-auto px-6 py-16">
         <div className="text-center">
-          <h2 className="text-3xl sm:text-4xl font-bold text-gray-900">Dashboard Transparansi</h2>
+          <h2 className="text-3xl sm:text-4xl font-bold text-gray-900">Sumber Informasi</h2>
           <p className="mx-auto mt-4 max-w-2xl text-sm sm:text-base text-gray-500 leading-relaxed">
-            Pantau kinerja perbaikan fasilitas secara real-time. Kami berkomitmen pada keterbukaan data setiap langkah.
+            Siap Siaga merangkum beberapa sumber informasi untuk membantu pengguna memahami konteks kebencanaan.
           </p>
         </div>
         <div className="mt-12 grid gap-6 md:grid-cols-3">
@@ -301,7 +298,7 @@ export default function LandingPage() {
                 </div>
                 <div>
                   <h3 className="text-base sm:text-lg font-bold text-gray-900 leading-tight">
-                    Peta Pemantauan Geospasial Siap Siaga
+                    Peta Geohazard Siap Siaga
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">
                     Mode layar penuh • Menampilkan informasi BMKG dan laporan warga
@@ -335,21 +332,21 @@ export default function LandingPage() {
           <div>
             <p className="font-bold text-brand-red text-lg">Siap Siaga</p>
             <p className="text-gray-500 mt-2 leading-relaxed max-w-xs">
-              Platform informasi mitigasi bencana Indonesia untuk masyarakat yang lebih siap dan tanggap.
+              Platform kesiapsiagaan bencana karya MAGMA API Hackathon 2026, dengan informasi geospasial dan panduan mitigasi.
             </p>
           </div>
           <div>
-            <p className="font-semibold text-gray-900 mb-3">Sumber Penting</p>
+            <p className="font-semibold text-gray-900 mb-3">Sumber Informasi</p>
             <ul className="space-y-2 text-gray-500">
-              <li>Kontak Darurat</li>
-              <li>Peta Risiko</li>
+              <li>MAGMA Indonesia</li>
+              <li>BMKG</li>
             </ul>
           </div>
           <div>
-            <p className="font-semibold text-gray-900 mb-3">Informasi</p>
+            <p className="font-semibold text-gray-900 mb-3">Tentang Siap Siaga</p>
             <ul className="space-y-2 text-gray-500">
-              <li>Tentang Kami</li>
-              <li>Kebijakan Privasi</li>
+              <li>MAGMA API Hackathon 2026</li>
+              <li>Informasi bukan pengganti arahan resmi</li>
             </ul>
           </div>
         </div>
