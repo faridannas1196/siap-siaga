@@ -12,12 +12,15 @@ import {
   Loader2,
   Sparkles,
   ArrowRight,
-  BookOpen
+  BookOpen,
+  Mountain,
+  RefreshCw
 } from 'lucide-react';
 import DashboardNavbar from '../components/DashboardNavbar';
 import DashboardFooter from '../components/DashboardFooter';
 import PageWithChatbot from '../components/PageWithChatbot';
 import { contentService } from '../services/contentService';
+import { magmaService } from '../services/magmaService';
 
 const fallbackCards = [
   {
@@ -60,6 +63,9 @@ const checklist = [
 export default function EdukasiTipsPage() {
   const [dbArticles, setDbArticles] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [magmaStatus, setMagmaStatus] = useState([]);
+  const [magmaStatusLoading, setMagmaStatusLoading] = useState(true);
+  const [magmaStatusError, setMagmaStatusError] = useState('');
 
   useEffect(() => {
     async function loadArticles() {
@@ -76,10 +82,47 @@ export default function EdukasiTipsPage() {
     loadArticles();
   }, []);
 
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadMagmaEducation() {
+      setMagmaStatusLoading(true);
+      setMagmaStatusError('');
+
+      const statusResult = await Promise.allSettled([
+        magmaService.getVolcanoStatus(),
+      ]).then(([result]) => result);
+
+      if (!mounted) return;
+
+      if (statusResult.status === 'fulfilled') {
+        const statusData = statusResult.value.data;
+        setMagmaStatus(
+          Array.isArray(statusData)
+            ? statusData
+            : Array.isArray(statusData?.latest)
+              ? statusData.latest
+              : []
+        );
+      } else {
+        setMagmaStatusError(statusResult.reason?.message || 'Status gunung MAGMA belum dapat dimuat.');
+      }
+      setMagmaStatusLoading(false);
+    }
+
+    loadMagmaEducation();
+    const refreshInterval = window.setInterval(loadMagmaEducation, 5 * 60 * 1000);
+    return () => {
+      mounted = false;
+      window.clearInterval(refreshInterval);
+    };
+  }, []);
+
   const articlesToDisplay = dbArticles.length > 0 ? dbArticles : fallbackCards;
 
   const getCategoryIcon = (category = '') => {
     const cat = category.toLowerCase();
+    if (cat.includes('gunung') || cat.includes('magma') || cat.includes('vulkan')) return { icon: Mountain, color: 'bg-orange-600', border: 'border-l-orange-500' };
     if (cat.includes('gempa')) return { icon: FileText, color: 'bg-red-600', border: 'border-l-red-500' };
     if (cat.includes('tsunami')) return { icon: Waves, color: 'bg-blue-600', border: 'border-l-blue-500' };
     if (cat.includes('banjir')) return { icon: Home, color: 'bg-cyan-600', border: 'border-l-cyan-500' };
@@ -112,6 +155,51 @@ export default function EdukasiTipsPage() {
               </p>
             </div>
           </div>
+
+          <section className="mb-6 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            
+
+            <div className="p-4">
+              {magmaStatusLoading ? (
+                <div className="flex items-center justify-center gap-2 py-6 text-xs text-gray-500">
+                  <Loader2 size={14} className="animate-spin text-orange-600" />
+                  Memuat status gunung MAGMA...
+                </div>
+              ) : magmaStatusError ? (
+                <p className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-3 text-xs text-amber-800">
+                  {magmaStatusError}
+                </p>
+              ) : (
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {[1, 2, 3, 4].map((level) => {
+                    const item = magmaStatus.find((status) => Number(status.level) === level);
+                    const names = Array.isArray(item?.daftar_gunungapi) ? item.daftar_gunungapi : [];
+                    const levelConfig =
+                      level === 4
+                        ? { label: 'Awas', badge: 'bg-red-600', text: 'text-red-700', border: 'border-red-100' }
+                        : level === 3
+                          ? { label: 'Siaga', badge: 'bg-orange-600', text: 'text-orange-700', border: 'border-orange-100' }
+                          : level === 2
+                            ? { label: 'Waspada', badge: 'bg-yellow-500', text: 'text-yellow-700', border: 'border-yellow-100' }
+                            : { label: 'Normal', badge: 'bg-emerald-600', text: 'text-emerald-700', border: 'border-emerald-100' };
+
+                    return (
+                      <div key={level} className={`rounded-xl border ${levelConfig.border} bg-gray-50/60 p-3`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`rounded-md ${levelConfig.badge} px-2 py-1 text-[10px] font-bold text-white`}>
+                            LEVEL {level}
+                          </span>
+                          <p className={`text-xl font-extrabold ${levelConfig.text}`}>{item?.jumlah ?? names.length}</p>
+                        </div>
+                        <p className="mt-2 text-xs font-bold text-gray-800">{levelConfig.label}</p>
+                        <p className="mt-0.5 text-[10px] text-gray-400">gunung api</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
 
           {/* Cards Grid */}
           <div className="grid md:grid-cols-2 gap-5 mt-4">
