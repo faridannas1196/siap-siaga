@@ -640,10 +640,6 @@ export default function DisasterMap({
               </p>
             </div>
           )}
-<<<<<<< HEAD
-
-=======
->>>>>>> 207f745 (Update Progress Reza. Tampilan, penarikan api dll)
         </div>
 
         <button

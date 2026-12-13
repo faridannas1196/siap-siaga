@@ -23,6 +23,7 @@ import MagmaForecastLegend from '../components/MagmaForecastLegend';
 import { useAuth } from '../context/AuthContext';
 import { reportService } from '../services/reportService';
 import { alertService } from '../services/alertService';
+import { getLocationRisk } from '../services/riskService';
 import { getWeatherDescription } from '../services/weatherService';
 import useWeatherForecast from '../hooks/useWeatherForecast';
 import WeatherLocationButton from '../components/WeatherLocationButton';
@@ -61,6 +62,8 @@ export default function DashboardUser() {
   const [activeAlerts, setActiveAlerts] = useState([]);
   const [alertsLoading, setAlertsLoading] = useState(true);
   const [alertsError, setAlertsError] = useState(false);
+  const [locationRisk, setLocationRisk] = useState(null);
+  const [locationRiskLoading, setLocationRiskLoading] = useState(false);
   const userName = user?.name ? user.name.split(' ')[0] : 'Pengguna';
   const currentForecast = weather?.current;
   const WeatherIcon = currentForecast ? getWeatherIcon(currentForecast.weatherCode) : null;
@@ -113,6 +116,40 @@ export default function DashboardUser() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!weatherLocation) {
+      setLocationRisk(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setLocationRiskLoading(true);
+    getLocationRisk(weatherLocation.latitude, weatherLocation.longitude)
+      .then((result) => {
+        if (!cancelled) setLocationRisk(result);
+      })
+      .catch((error) => {
+        console.warn('Failed to calculate location risk:', error);
+        if (!cancelled) setLocationRisk(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLocationRiskLoading(false);
+      });
+
+    const refreshInterval = window.setInterval(() => {
+      getLocationRisk(weatherLocation.latitude, weatherLocation.longitude)
+        .then((result) => {
+          if (!cancelled) setLocationRisk(result);
+        })
+        .catch((error) => console.warn('Failed to refresh location risk:', error));
+    }, 5 * 60 * 1000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(refreshInterval);
+    };
+  }, [weatherLocation]);
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <DashboardNavbar />
@@ -140,17 +177,59 @@ export default function DashboardUser() {
           {/* Right column: Risk & Weather Info */}
           <div className="flex flex-col gap-5">
             {/* Status Risiko Card */}
-            <div className="bg-white rounded-xl border border-red-100 shadow-sm p-5">
+            <div className={`bg-white rounded-xl border shadow-sm p-5 ${
+              locationRisk?.level === 'bahaya'
+                ? 'border-red-200'
+                : locationRisk?.level === 'siaga'
+                  ? 'border-amber-200'
+                  : locationRisk?.level === 'waspada'
+                    ? 'border-yellow-200'
+                    : 'border-emerald-100'
+            }`}>
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold text-gray-800">Status Risiko Lingkungan</p>
-                <AlertTriangle size={16} className="text-red-500" />
+                <AlertTriangle size={16} className={
+                  locationRisk?.level === 'bahaya'
+                    ? 'text-red-600'
+                    : locationRisk?.level === 'siaga'
+                      ? 'text-amber-600'
+                      : locationRisk?.level === 'waspada'
+                        ? 'text-yellow-600'
+                        : 'text-emerald-600'
+                } />
               </div>
-              <p className="text-2xl font-extrabold text-red-600 mt-1">Siaga Sedang - Tinggi</p>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                {validatedReports.length > 0
-                  ? `Terdapat ${validatedReports.length} laporan insiden bencana yang telah terverifikasi oleh petugas di wilayah sekitar.`
-                  : 'Potensi genangan air di beberapa wilayah cekungan akibat curah hujan tinggi.'}
-              </p>
+              {locationRiskLoading ? (
+                <p className="text-xs text-gray-500 mt-4 flex items-center gap-2">
+                  <Loader2 size={14} className="animate-spin" /> Menghitung risiko lokasi...
+                </p>
+              ) : locationRisk ? (
+                <>
+                  <p className={`text-2xl font-extrabold mt-1 ${
+                    locationRisk.level === 'bahaya'
+                      ? 'text-red-600'
+                      : locationRisk.level === 'siaga'
+                        ? 'text-amber-600'
+                        : locationRisk.level === 'waspada'
+                          ? 'text-yellow-600'
+                          : 'text-emerald-600'
+                  }`}>
+                    {locationRisk.levelLabel} · {locationRisk.score}/100
+                  </p>
+                  <p className="text-xs text-gray-500 mt-2 leading-relaxed">{locationRisk.summary}</p>
+                  {locationRisk.recommendations?.[0] && (
+                    <p className="text-xs text-gray-700 mt-2 leading-relaxed">
+                      <strong>Rekomendasi:</strong> {locationRisk.recommendations[0]}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="text-2xl font-extrabold text-gray-700 mt-1">Belum Tersedia</p>
+                  <p className="text-xs text-gray-500 mt-2 leading-relaxed">
+                    Izinkan lokasi untuk menghitung risiko berdasarkan cuaca, laporan, dan data MAGMA.
+                  </p>
+                </>
+              )}
               <Link to="/edukasi" className="text-xs text-primary-700 font-semibold hover:underline mt-2 inline-block">
                 Lihat Panduan Mitigasi →
               </Link>
@@ -246,69 +325,151 @@ export default function DashboardUser() {
         </div>
 
         {/* Peringatan Aktif & Laporan Insiden Terkini */}
-        <div className="mt-8">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold text-gray-800 flex items-center gap-2">
-              <AlertTriangle size={16} className="text-brand-red" /> Peringatan Aktif
-            </h2>
-          </div>
+<div className="mt-8">
+  <div className="flex items-center justify-between mb-3">
+    <h2 className="text-sm font-bold text-gray-800 flex items-center gap-2">
+      <AlertTriangle size={16} className="text-brand-red" /> Peringatan Aktif
+    </h2>
+  </div>
 
-          {alertsLoading ? (
-            <div className="bg-white rounded-xl border border-gray-100 p-8 flex items-center justify-center gap-2 text-sm text-gray-500">
-              <Loader2 size={17} className="animate-spin text-brand-red" />
-              Memuat peringatan terbaru...
-            </div>
-          ) : alertsError ? (
-            <div className="bg-white rounded-xl border border-amber-100 p-5 text-sm text-amber-800">
-              Peringatan terbaru belum dapat dimuat. Silakan muat ulang halaman beberapa saat lagi.
-            </div>
-          ) : activeAlerts.length > 0 ? (
-            <div className="grid sm:grid-cols-2 gap-4">
-              {activeAlerts.map((alert) => {
-                const isDanger = alert.level === 'bahaya';
-                const isWarning = alert.level === 'peringatan';
-                const alertStyle = isDanger
-                  ? 'border-red-200 bg-red-50 text-red-700'
-                  : isWarning
-                  ? 'border-amber-200 bg-amber-50 text-amber-700'
-                  : 'border-blue-200 bg-blue-50 text-blue-700';
-                const levelLabel = isDanger ? 'Bahaya Darurat' : isWarning ? 'Peringatan Siaga' : 'Informasi';
-                const targetAreas = Array.isArray(alert.target_areas)
-                  ? alert.target_areas.join(', ')
-                  : alert.target_areas || 'Semua Wilayah';
-                const sentAt = alert.sent_at ? new Date(alert.sent_at) : null;
+  {locationRisk?.warnings?.length > 0 && (
+    <div className="grid sm:grid-cols-2 gap-4 mb-4">
+      {locationRisk.warnings.slice(0, 4).map((warning) => {
+        const cardClass =
+          warning.level === 'bahaya'
+            ? 'border-red-200 bg-red-50'
+            : warning.level === 'siaga'
+              ? 'border-amber-200 bg-amber-50'
+              : 'border-yellow-200 bg-yellow-50';
+        const label =
+          warning.level === 'bahaya'
+            ? 'Bahaya Aktif'
+            : warning.level === 'siaga'
+              ? 'Siaga Aktif'
+              : 'Waspada Aktif';
+        const sentAt = warning.sentAt ? new Date(warning.sentAt) : null;
 
-                return (
-                  <article key={alert.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                    <div className={`px-4 py-2.5 border-b flex items-center justify-between gap-3 ${alertStyle}`}>
-                      <span className="text-xs font-bold uppercase tracking-wide flex items-center gap-2">
-                        <Radio size={15} /> {levelLabel}
-                      </span>
-                      <span className="text-[11px] font-medium flex items-center gap-1.5 shrink-0">
-                        <Clock3 size={13} />
-                        {sentAt && !Number.isNaN(sentAt.getTime())
-                          ? sentAt.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-                          : 'Waktu tidak tersedia'}
-                      </span>
-                    </div>
-                    <div className="p-4">
-                      <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-line">{alert.message}</p>
-                      <p className="mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500 flex items-start gap-1.5">
-                        <MapPin size={14} className="shrink-0 mt-0.5 text-gray-400" />
-                        <span>Wilayah sasaran: {targetAreas}</span>
-                      </p>
-                    </div>
-                  </article>
-                );
-              })}
+        return (
+          <article key={warning.id} className={`rounded-2xl border p-4 ${cardClass}`}>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-bold text-gray-800">{warning.title}</span>
+              <span className="text-[10px] font-bold uppercase text-gray-600 shrink-0">{label}</span>
             </div>
-          ) : (
-            <div className="bg-white rounded-xl border border-emerald-100 p-6 flex items-center gap-3 text-sm text-gray-600">
-              <ShieldCheck size={20} className="text-emerald-600 shrink-0" />
-              Saat ini tidak ada peringatan aktif. Informasi terbaru akan muncul di sini.
+            <p className="mt-2 text-xs sm:text-sm text-gray-700 leading-relaxed">{warning.message}</p>
+            <p className="mt-3 border-t border-black/5 pt-2 text-[11px] text-gray-500">
+              {warning.targetAreas?.join(', ') || 'Lokasi Anda'}
+              {sentAt && !Number.isNaN(sentAt.getTime())
+                ? ` · ${sentAt.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+                : ''}
+            </p>
+            <p className="mt-1 text-[10px] font-medium text-gray-400">Sumber: {warning.source}</p>
+          </article>
+        );
+      })}
+    </div>
+  )}
+
+  {alertsLoading ? (
+    <div className="bg-white rounded-2xl border border-gray-100 p-8 flex items-center justify-center gap-2 text-sm text-gray-500">
+      <Loader2 size={17} className="animate-spin text-brand-red" />
+      Memuat peringatan terbaru...
+    </div>
+  ) : alertsError ? (
+    <div className="bg-white rounded-2xl border border-amber-100 p-5 text-sm text-amber-800">
+      Peringatan terbaru belum dapat dimuat. Silakan muat ulang halaman beberapa saat lagi.
+    </div>
+  ) : (activeAlerts.length > 0 || locationRisk?.warnings?.length > 0) ? (
+    <div className="w-full">
+      {activeAlerts.slice(0, 1).map((alert) => {
+        const isDanger = alert.level === 'bahaya';
+        const isWarning = alert.level === 'peringatan';
+
+        const cardBg = isDanger
+          ? 'bg-[#C92A2A]'
+          : isWarning
+          ? 'bg-amber-600'
+          : 'bg-blue-600';
+
+        const badgeTextColor = isDanger
+          ? 'text-[#C92A2A]'
+          : isWarning
+          ? 'text-amber-700'
+          : 'text-blue-700';
+
+        const levelLabel = isDanger
+          ? 'Bahaya · Aktif'
+          : isWarning
+          ? 'Siaga · Aktif'
+          : 'Info · Aktif';
+
+        // Judul utama: pakai alert.title jika ada, jika tidak pakai judul default berdasarkan level
+        const alertTitle =
+          alert.title ||
+          (isDanger
+            ? 'Peringatan Bahaya Darurat'
+            : isWarning
+            ? 'Peringatan Status Siaga'
+            : 'Informasi Terkini');
+
+        const targetAreas = Array.isArray(alert.target_areas)
+          ? alert.target_areas.join(', ')
+          : alert.target_areas || 'Semua Wilayah';
+
+        const sentAt = alert.sent_at ? new Date(alert.sent_at) : null;
+        const formattedDate =
+          sentAt && !Number.isNaN(sentAt.getTime())
+            ? sentAt.toLocaleString('id-ID', {
+                day: '2-digit',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+            : 'Waktu tidak tersedia';
+
+        return (
+          <article
+            key={alert.id}
+            className={`w-full ${cardBg} text-white rounded-2xl p-5 sm:p-6 shadow-sm`}
+          >
+            {/* Baris 1: ID Peringatan & Pill Badge Status */}
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-white/90">
+                {alert.code || `ALT-${alert.id}`}
+              </span>
+              <span
+                className={`px-3 py-1 rounded-full bg-white/95 ${badgeTextColor} text-[11px] font-bold tracking-tight shrink-0 shadow-xs`}
+              >
+                {levelLabel}
+              </span>
             </div>
-          )}
-        </div>
+
+            {/* Baris 2: Judul Utama */}
+            <h3 className="mt-2.5 text-lg sm:text-xl font-bold leading-snug text-white">
+              {alertTitle}
+            </h3>
+
+            {/* Baris 3: Wilayah & Waktu */}
+            <p className="mt-1 text-xs text-white/80 font-medium">
+              {targetAreas} &bull; Terdeteksi {formattedDate}
+            </p>
+
+            {/* Baris 4: Penjelasan / Isi Peringatan (Selalu Tampil) */}
+            {alert.message && (
+              <p className="mt-3 text-xs sm:text-sm text-white/95 leading-relaxed whitespace-pre-line">
+                {alert.message}
+              </p>
+            )}
+          </article>
+        );
+      })}
+    </div>
+  ) : (
+    <div className="bg-white rounded-2xl border border-emerald-100 p-6 flex items-center gap-3 text-sm text-gray-600">
+      <ShieldCheck size={20} className="text-emerald-600 shrink-0" />
+      Saat ini tidak ada peringatan aktif. Informasi terbaru akan muncul di sini.
+    </div>
+  )}
+</div>
 
         
       </main>

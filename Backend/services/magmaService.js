@@ -1,23 +1,3 @@
-<<<<<<< HEAD
-function apiNotConfigured() {
-  const error = new Error('API MAGMA belum dikonfigurasi pada backend.');
-  error.code = 'MAGMA_NOT_CONFIGURED';
-  error.statusCode = 503;
-  throw error;
-}
-async function getVolcanoes() {
-  return apiNotConfigured();
-}
-
-async function getReports() {
-  return apiNotConfigured();
-}
-
-module.exports = {
-  getVolcanoes,
-  getReports
-};
-=======
 const fs = require('fs');
 const path = require('path');
 
@@ -270,4 +250,3 @@ async function getLocationHazards(latitude, longitude) {
 }
 
 module.exports = { getVolcanoStatus, getLocationHazards, getWmsTile };
->>>>>>> 207f745 (Update Progress Reza. Tampilan, penarikan api dll)

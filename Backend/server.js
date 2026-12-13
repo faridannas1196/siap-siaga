@@ -12,6 +12,7 @@ const contentRoutes = require('./routes/contentRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const alertRoutes = require('./routes/alertRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
+const riskRoutes = require('./routes/riskRoutes');
 const magmaRoutes = require('./routes/magmaRoutes');
 const { startNewsNotifier } = require('./services/newsNotifier');
 
@@ -62,6 +63,7 @@ app.use('/api/contents', contentRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/alerts', alertRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/risk', riskRoutes);
 app.use('/api/magma', magmaRoutes);
 
 // ===============================
