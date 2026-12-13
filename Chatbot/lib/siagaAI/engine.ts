@@ -48,6 +48,8 @@ const REALTIME_GEMPA =
   /(gempa.{0,25}(terkini|terbaru|barusan|baru saja|hari ini|tadi|kemarin|sekarang|dimana|di mana))|((terkini|terbaru|info|data|update|kabar|cek|lihat).{0,15}gempa)|(ada gempa (tidak|nggak|apa))|(barusan.{0,15}gempa)/;
 const REALTIME_CUACA = /((cuaca|prakiraan|hujan).{0,20}(hari ini|besok|sekarang|terkini|nanti))|prakiraan cuaca/;
 const REALTIME_GUNUNG = /(status.{0,20}gunung.{0,30}(sekarang|terkini|hari ini|saat ini))|(gunung.{0,30}(sekarang|terkini|hari ini|saat ini))/;
+const REALTIME_MAGMA_NEWS =
+  /(berita.{0,30}(gunung|magma|vulkan|erupsi|pvmbg))|(gunung.{0,20}(berita|laporan|informasi|terbaru|terkini))|(laporan (khusus|magma|gunung).{0,20}(terbaru|terkini|hari ini))/;
 
 // Basa-basi
 const GREETING =
@@ -204,6 +206,78 @@ Data diambil langsung dari BMKG. Untuk pembaruan berikutnya, pantau aplikasi **I
   }
 }
 
+async function latestVolcanoStatus(): Promise<string> {
+    const base = process.env.BACKEND_URL || "http://localhost:5000";
+    try {
+      const res = await fetch(`${base}/api/magma/volcano-status`, {
+        signal: AbortSignal.timeout(8000),
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) throw new Error(json?.message || "data kosong");
+
+      const statusList = Array.isArray(json.data)
+        ? json.data
+        : Array.isArray(json.data?.latest)
+          ? json.data.latest
+          : [];
+
+      const activeStatuses = statusList
+        .filter((item: any) => Number(item.level) >= 2)
+        .slice(0, 8);
+      const checkedAt = json.checkedAt
+        ? new Date(json.checkedAt).toLocaleString("id-ID")
+        : "baru saja";
+
+      if (!statusList.length) {
+        return "Status gunung api MAGMA belum dapat diperbarui saat ini. Silakan cek informasi resmi PVMBG/MAGMA Indonesia.";
+      }
+
+      const activeText = activeStatuses.length
+        ? activeStatuses
+            .map((item: any) =>
+              `- **${item.status || `Level ${item.level}`}**: ${Array.isArray(item.daftar_gunungapi) ? item.daftar_gunungapi.slice(0, 12).join(", ") : "-"}`
+            )
+            .join("\n")
+        : "- Saat ini tidak ada gunung pada level Waspada, Siaga, atau Awas dalam ringkasan data.";
+
+      return `**Status gunung api terbaru dari MAGMA/PVMBG**\n\n${activeText}\n\nData terakhir dimuat: ${checkedAt}.\n\nGunakan **status resmi PVMBG** untuk keputusan evakuasi dan radius bahaya.`;
+    } catch (error) {
+      return "Maaf, saya belum bisa mengambil status gunung api MAGMA saat ini. Silakan cek langsung di **MAGMA Indonesia** milik PVMBG.";
+    }
+  }
+
+async function latestMagmaNews(): Promise<string> {
+    const base = process.env.BACKEND_URL || "http://localhost:5000";
+    try {
+      const res = await fetch(`${base}/api/magma/news?limit=5`, {
+        signal: AbortSignal.timeout(8000),
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success || !Array.isArray(json.data)) {
+        throw new Error(json?.message || "data kosong");
+      }
+
+      const news = json.data.slice(0, 5);
+      if (!news.length) {
+        return "Saat ini belum ada laporan khusus atau press release baru dari MAGMA/PVMBG.";
+      }
+
+      const list = news.map((item: any) => {
+        const date = item.date
+          ? new Date(item.date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
+          : "Tanggal tidak tersedia";
+        const volcano = item.volcano?.name ? ` — ${item.volcano.name}` : "";
+        return `- **${item.title}**${volcano}\n  ${date}${item.detail_url ? `\n  Sumber: ${item.detail_url}` : ""}`;
+      }).join("\n");
+
+      return `**Berita dan laporan khusus terbaru MAGMA/PVMBG**\n\n${list}\n\nInformasi di atas berasal dari data resmi MAGMA Indonesia.`;
+    } catch {
+      return "Maaf, berita MAGMA/PVMBG belum bisa dimuat saat ini. Cek laporan terbaru melalui halaman **Berita** atau situs resmi MAGMA.";
+    }
+}
+
 // ---------- Fungsi utama ----------
 
 export async function generateReply(messages: ChatMessage[]): Promise<string> {
@@ -253,7 +327,10 @@ export async function generateReply(messages: ChatMessage[]): Promise<string> {
     return "Saya tidak menyimpan data prakiraan cuaca real-time. Untuk prakiraan cuaca dan peringatan dini, cek aplikasi **InfoBMKG** atau **bmkg.go.id**. Di aplikasi Siap Siaga, kamu juga bisa membuka halaman **Prakiraan Cuaca**.\n\nKalau mau, saya bisa jelaskan cara bersiap menghadapi cuaca ekstrem.";
   }
   if (REALTIME_GUNUNG.test(norm)) {
-    return "Saya tidak memiliki data status gunung api terkini. Status resmi (Normal, Waspada, Siaga, Awas) bisa dicek di **MAGMA Indonesia (magma.esdm.go.id)** milik PVMBG.\n\nKalau mau, saya bisa jelaskan arti tiap level status atau apa yang perlu disiapkan.";
+    return latestVolcanoStatus();
+  }
+  if (REALTIME_MAGMA_NEWS.test(norm)) {
+    return latestMagmaNews();
   }
 
   // 3. Tentukan jenis bencana & fase, gunakan konteks bila ini pertanyaan lanjutan

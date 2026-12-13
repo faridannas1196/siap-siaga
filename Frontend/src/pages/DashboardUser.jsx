@@ -332,43 +332,6 @@ export default function DashboardUser() {
     </h2>
   </div>
 
-  {locationRisk?.warnings?.length > 0 && (
-    <div className="grid sm:grid-cols-2 gap-4 mb-4">
-      {locationRisk.warnings.slice(0, 4).map((warning) => {
-        const cardClass =
-          warning.level === 'bahaya'
-            ? 'border-red-200 bg-red-50'
-            : warning.level === 'siaga'
-              ? 'border-amber-200 bg-amber-50'
-              : 'border-yellow-200 bg-yellow-50';
-        const label =
-          warning.level === 'bahaya'
-            ? 'Bahaya Aktif'
-            : warning.level === 'siaga'
-              ? 'Siaga Aktif'
-              : 'Waspada Aktif';
-        const sentAt = warning.sentAt ? new Date(warning.sentAt) : null;
-
-        return (
-          <article key={warning.id} className={`rounded-2xl border p-4 ${cardClass}`}>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-bold text-gray-800">{warning.title}</span>
-              <span className="text-[10px] font-bold uppercase text-gray-600 shrink-0">{label}</span>
-            </div>
-            <p className="mt-2 text-xs sm:text-sm text-gray-700 leading-relaxed">{warning.message}</p>
-            <p className="mt-3 border-t border-black/5 pt-2 text-[11px] text-gray-500">
-              {warning.targetAreas?.join(', ') || 'Lokasi Anda'}
-              {sentAt && !Number.isNaN(sentAt.getTime())
-                ? ` · ${sentAt.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
-                : ''}
-            </p>
-            <p className="mt-1 text-[10px] font-medium text-gray-400">Sumber: {warning.source}</p>
-          </article>
-        );
-      })}
-    </div>
-  )}
-
   {alertsLoading ? (
     <div className="bg-white rounded-2xl border border-gray-100 p-8 flex items-center justify-center gap-2 text-sm text-gray-500">
       <Loader2 size={17} className="animate-spin text-brand-red" />
@@ -380,7 +343,17 @@ export default function DashboardUser() {
     </div>
   ) : (activeAlerts.length > 0 || locationRisk?.warnings?.length > 0) ? (
     <div className="w-full">
-      {activeAlerts.slice(0, 1).map((alert) => {
+      {(activeAlerts.length > 0
+        ? activeAlerts.slice(0, 1)
+        : locationRisk.warnings.slice(0, 1).map((warning) => ({
+            id: warning.id,
+            level: warning.level,
+            title: warning.title,
+            message: warning.message,
+            target_areas: warning.targetAreas,
+            sent_at: warning.sentAt,
+          }))
+      ).map((alert) => {
         const isDanger = alert.level === 'bahaya';
         const isWarning = alert.level === 'peringatan';
 

@@ -6,6 +6,7 @@ const TOKEN_FILE = path.join(__dirname, '..', '.magma-token.json');
 const TOKEN_SKEW_MS = 5 * 60 * 1000;
 const STATUS_CACHE_MS = 5 * 60 * 1000;
 const LOCATION_CACHE_MS = 5 * 60 * 1000;
+const PRESS_RELEASE_CACHE_MS = 10 * 60 * 1000;
 
 const allowedLayers = new Set([
   'KRB_GA_2023_KSP',
@@ -19,6 +20,7 @@ const allowedLayers = new Set([
 let tokenCache = null;
 let tokenRequest = null;
 let statusCache = null;
+let pressReleaseCache = null;
 const locationCache = new Map();
 
 function parseExpiry(expiredAt) {
@@ -249,4 +251,51 @@ async function getLocationHazards(latitude, longitude) {
   return result;
 }
 
-module.exports = { getVolcanoStatus, getLocationHazards, getWmsTile };
+async function getPressReleases({ limit = 10, page = 1 } = {}) {
+  if (
+    pressReleaseCache &&
+    pressReleaseCache.expiresAt > Date.now()
+  ) {
+    return pressReleaseCache;
+  }
+
+  const token = await getToken();
+  const url = new URL(`${API_ROOT}/api/v2/press-release`);
+  url.searchParams.set('page', String(page));
+  url.searchParams.set('limit', String(Math.min(Math.max(Number(limit) || 10, 1), 50)));
+
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    const error = new Error('Berita resmi MAGMA tidak dapat dijangkau.');
+    error.status = 502;
+    throw error;
+  }
+
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body) {
+    const error = new Error(body?.message || 'Berita resmi MAGMA gagal dimuat.');
+    error.status = response.status || 502;
+    throw error;
+  }
+
+  const result = {
+    data: Array.isArray(body.data) ? body.data : [],
+    meta: body.meta || null,
+    checkedAt: new Date().toISOString(),
+    expiresAt: Date.now() + PRESS_RELEASE_CACHE_MS,
+  };
+  pressReleaseCache = result;
+  return result;
+}
+
+module.exports = {
+  getVolcanoStatus,
+  getLocationHazards,
+  getWmsTile,
+  getPressReleases,
+};

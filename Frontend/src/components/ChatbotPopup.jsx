@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { X, Mic, Smile, Send, Square, Maximize2, RotateCcw } from 'lucide-react';
+import { X, Mic, Send, Square, Maximize2, RotateCcw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import SiagaBotIcon from './SiagaBotIcon';
 
@@ -10,6 +10,7 @@ import { CHATBOT_URL } from '../config';
 const suggestions = [
   'Apa Persiapan saya pada cuaca saat ini?',
   'Bagaimana cara menghadapi banjir?',
+  'Bagaimana status gunung api MAGMA terbaru?',
 ];
 
 /** Render teks jawaban: pertahankan baris baru dan ubah **tebal** menjadi <strong>. */
@@ -33,6 +34,8 @@ export default function ChatbotPopup({ open, onClose }) {
   const [messages, setMessages] = useState([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef(null);
   const abortRef = useRef(null);
   const bottomRef = useRef(null);
 
@@ -102,8 +105,46 @@ export default function ChatbotPopup({ open, onClose }) {
 
   const resetChat = () => {
     abortRef.current?.abort();
+    recognitionRef.current?.stop();
+    setIsListening(false);
     setMessages([]);
     setError('');
+  };
+
+  const toggleVoiceInput = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError('Pengenalan suara tidak didukung oleh browser ini.');
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'id-ID';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onstart = () => setIsListening(true);
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results)
+        .map((result) => result[0].transcript)
+        .join('');
+      setMessage(transcript);
+    };
+    recognition.onerror = (event) => {
+      setIsListening(false);
+      if (event.error !== 'aborted') {
+        setError('Voice input gagal. Silakan bicara lebih jelas atau gunakan ketikan.');
+      }
+    };
+    recognition.onend = () => setIsListening(false);
+    recognitionRef.current = recognition;
+    recognition.start();
   };
 
   const handleSubmit = (e) => {
@@ -244,11 +285,14 @@ export default function ChatbotPopup({ open, onClose }) {
 
           {/* Input */}
           <form onSubmit={handleSubmit} className="border-t border-gray-100 p-2 flex items-center gap-2">
-            <button type="button" className="text-gray-400 hover:text-gray-600 p-1">
+            <button
+              type="button"
+              onClick={toggleVoiceInput}
+              className={`p-1 ${isListening ? 'text-brand-red animate-pulse' : 'text-gray-400 hover:text-gray-600'}`}
+              title={isListening ? 'Hentikan voice input' : 'Voice input'}
+              aria-label={isListening ? 'Hentikan voice input' : 'Voice input'}
+            >
               <Mic size={18} />
-            </button>
-            <button type="button" className="text-gray-400 hover:text-gray-600 p-1">
-              <Smile size={18} />
             </button>
             <input
               value={message}

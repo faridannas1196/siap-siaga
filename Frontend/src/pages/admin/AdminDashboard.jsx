@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Users, AlertTriangle, ShieldAlert, TrendingUp, Layers, CheckCircle2, Clock, XCircle } from 'lucide-react';
-import { recentActivity } from '../../data/adminData';
 import DisasterMap from '../../components/DisasterMap';
 import MagmaForecastLegend from '../../components/MagmaForecastLegend';
 import { userService } from '../../services/userService';
 import { reportService } from '../../services/reportService';
+import { notificationService } from '../../services/notificationService';
+import { alertService } from '../../services/alertService';
 
 export default function AdminDashboard() {
   const [statsData, setStatsData] = useState({
@@ -13,17 +14,46 @@ export default function AdminDashboard() {
     pendingReports: '0',
     activeAlerts: '2'
   });
+  const [recentActivity, setRecentActivity] = useState([]);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState(new Date());
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadActivity() {
+      try {
+        const notifications = await notificationService.getNotifications(12);
+        if (mounted) {
+          setRecentActivity(notifications.slice(0, 6));
+          setLastUpdated(new Date());
+        }
+      } catch (error) {
+        console.warn('Failed to load recent activity:', error);
+      } finally {
+        if (mounted) setActivityLoading(false);
+      }
+    }
+
+    loadActivity();
+    const interval = window.setInterval(loadActivity, 60 * 1000);
+    return () => {
+      mounted = false;
+      window.clearInterval(interval);
+    };
+  }, []);
 
   useEffect(() => {
     async function loadStats() {
       try {
         const users = await userService.getUsers();
         const reportsRes = await reportService.getAdminReports();
+        const alerts = await alertService.getRecentAlerts(30);
 
         setStatsData({
           totalUsers: users.length.toString(),
           pendingReports: (reportsRes.stats?.menunggu || 0).toString(),
-          activeAlerts: (reportsRes.stats?.divalidasi || 0).toString()
+          activeAlerts: alerts.length.toString()
         });
       } catch (err) {
         console.warn('Stats fetch fallback:', err);
@@ -47,7 +77,10 @@ export default function AdminDashboard() {
           <p className="text-sm text-gray-500 mt-1">Pemantauan laporan kejadian bencana dan status sistem.</p>
         </div>
         <p className="text-xs text-gray-400">
-          Terakhir diperbarui: <span className="text-primary-700 font-medium">Baru saja</span>
+          Terakhir diperbarui:{' '}
+          <span className="text-primary-700 font-medium">
+            {lastUpdated.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+          </span>
         </p>
       </div>
 
@@ -112,19 +145,26 @@ export default function AdminDashboard() {
           </div>
 
           <div className="space-y-4">
-            {recentActivity.map((a) => (
-              <div key={a.id} className="flex gap-3 items-start pb-3 border-b border-gray-50 last:border-0 last:pb-0">
-                <span className={`w-8 h-8 rounded-xl ${a.color} flex items-center justify-center shrink-0 shadow-2xs`}>
-                  <AlertTriangle size={14} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs text-gray-800 leading-relaxed">
-                    <span className="font-bold">{a.title}</span> {a.desc}
-                  </p>
-                  <p className="text-[10px] text-gray-400 mt-0.5">{a.time}</p>
+            {activityLoading ? (
+              <p className="text-xs text-gray-500">Memuat aktivitas terbaru...</p>
+            ) : recentActivity.length > 0 ? (
+              recentActivity.map((activity) => (
+                <div key={activity.id} className="flex gap-3 items-start pb-3 border-b border-gray-50 last:border-0 last:pb-0">
+                  <span className={`w-8 h-8 rounded-xl ${activity.iconBg || 'bg-gray-100 text-gray-600'} flex items-center justify-center shrink-0 shadow-2xs`}>
+                    <AlertTriangle size={14} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs text-gray-800 leading-relaxed">
+                      <span className="font-bold">{activity.type || activity.category}:</span>{' '}
+                      {activity.desc}
+                    </p>
+                    <p className="text-[10px] text-gray-400 mt-0.5">{activity.time || 'Baru saja'}</p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            ) : (
+              <p className="text-xs text-gray-500">Belum ada aktivitas terbaru.</p>
+            )}
           </div>
         </div>
       </div>

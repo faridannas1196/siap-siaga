@@ -3,6 +3,7 @@ const {
   getLocationHazards,
   getVolcanoStatus,
   getWmsTile,
+  getPressReleases,
 } = require('../services/magmaService');
 
 const router = express.Router();
@@ -16,6 +17,31 @@ router.get('/volcano-status', async (req, res) => {
     res.status(error.status || 502).json({
       success: false,
       message: error.message || 'Data MAGMA tidak dapat dimuat.',
+    });
+  }
+});
+
+router.get('/news', async (req, res) => {
+  const limit = Number(req.query.limit);
+  const page = Number(req.query.page);
+
+  try {
+    const result = await getPressReleases({
+      limit: Number.isFinite(limit) ? limit : 10,
+      page: Number.isFinite(page) ? page : 1,
+    });
+    res.set('Cache-Control', 'private, max-age=600');
+    res.json({
+      success: true,
+      data: result.data,
+      meta: result.meta,
+      source: 'MAGMA Indonesia, PVMBG',
+      checkedAt: result.checkedAt,
+    });
+  } catch (error) {
+    res.status(error.status || 502).json({
+      success: false,
+      message: error.message || 'Berita resmi MAGMA tidak dapat dimuat.',
     });
   }
 });

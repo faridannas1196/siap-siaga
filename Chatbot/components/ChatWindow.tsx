@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { LogoutIcon, PlusIcon, SendIcon, ShieldIcon, StopIcon } from "./Icons";
+import { LogoutIcon, MicIcon, PlusIcon, SendIcon, ShieldIcon, StopIcon } from "./Icons";
 import type { StoredUser } from "@/lib/session";
 
 type Message = { id: string; role: "user" | "assistant"; content: string };
@@ -19,6 +19,7 @@ const SUGGESTIONS = [
   "Apa saja isi tas siaga bencana?",
   "Bagaimana tanda-tanda tsunami akan datang?",
   "Cara mencegah banjir di lingkungan rumah",
+  "Status gunung api MAGMA terbaru",
 ];
 
 const newId = () => Math.random().toString(36).slice(2);
@@ -28,7 +29,9 @@ export default function ChatWindow({ token, user, onLogout }: Props) {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState("");
+  const [isListening, setIsListening] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const recognitionRef = useRef<any>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -116,8 +119,47 @@ export default function ChatWindow({ token, user, onLogout }: Props) {
 
   function newChat() {
     abortRef.current?.abort();
+    recognitionRef.current?.stop();
+    setIsListening(false);
     setMessages([]);
     setError("");
+  }
+
+  function toggleVoiceInput() {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError("Pengenalan suara tidak didukung oleh browser ini.");
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = "id-ID";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onstart = () => setIsListening(true);
+    recognition.onresult = (event: any) => {
+      const transcript = Array.from(event.results)
+        .map((result: any) => result[0].transcript)
+        .join("");
+      setInput(transcript);
+    };
+    recognition.onerror = (event: any) => {
+      setIsListening(false);
+      if (event.error !== "aborted") {
+        setError("Voice input gagal. Silakan bicara lebih jelas atau gunakan ketikan.");
+      }
+    };
+    recognition.onend = () => setIsListening(false);
+    recognitionRef.current = recognition;
+    recognition.start();
   }
 
   return (
@@ -226,6 +268,15 @@ export default function ChatWindow({ token, user, onLogout }: Props) {
       {/* Form input */}
       <footer className="border-t border-gray-200 bg-white px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3 sm:px-6">
         <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-3xl items-end gap-2">
+          <button
+            type="button"
+            onClick={toggleVoiceInput}
+            className={`flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl border border-gray-300 ${isListening ? "border-brand text-brand animate-pulse" : "text-gray-500 hover:bg-gray-100"}`}
+            title={isListening ? "Hentikan voice input" : "Voice input"}
+            aria-label={isListening ? "Hentikan voice input" : "Voice input"}
+          >
+            <MicIcon />
+          </button>
           <textarea
             ref={textareaRef}
             value={input}

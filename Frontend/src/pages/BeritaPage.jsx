@@ -7,13 +7,34 @@ import DashboardFooter from '../components/DashboardFooter';
 import PageWithChatbot from '../components/PageWithChatbot';
 import NewsImage from '../components/NewsImage';
 import { newsService, formatRelativeTime } from '../services/newsService';
+import { magmaService } from '../services/magmaService';
 
 const PAGE_SIZE = 6;
 
 const ALL_CATEGORY = 'Semua Berita';
 
 // Kategori mengikuti hasil determineCategory() di backend (gnewsService)
-const newsCategories = [ALL_CATEGORY, 'Gempa', 'Tsunami', 'Banjir', 'Longsor', 'Cuaca', 'Bencana'];
+const newsCategories = [ALL_CATEGORY, 'Gempa', 'Tsunami', 'Banjir', 'Longsor', 'Cuaca', 'Bencana', 'Gunung Api', 'MAGMA'];
+
+function NewsLink({ item, className, children }) {
+  if (item.externalUrl) {
+    return (
+      <a
+        href={item.externalUrl}
+        target="_blank"
+        rel="noreferrer"
+        className={className}
+      >
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link to={`/berita/${item.id}`} className={className}>
+      {children}
+    </Link>
+  );
+}
 
 export default function BeritaPage() {
   const [newsList, setNewsList] = useState([]);
@@ -26,7 +47,45 @@ export default function BeritaPage() {
     try {
       setLoading(true);
       setError(null);
-      setNewsList(await newsService.getNews());
+      const [gnewsResult, magmaResult] = await Promise.allSettled([
+        newsService.getNews(),
+        magmaService.getNews(12),
+      ]);
+
+      const gnews = gnewsResult.status === 'fulfilled' ? gnewsResult.value : [];
+      const magmaNews = magmaResult.status === 'fulfilled'
+        ? magmaResult.value.map((item) => ({
+            id: `magma-${item.route || item.id || item.letter_number}`,
+            title: item.title,
+            excerpt: item.letter_number
+              ? `Laporan khusus MAGMA/PVMBG · ${item.letter_number}`
+              : 'Laporan resmi kegunungapian dan geohazard dari MAGMA Indonesia.',
+            category: item.volcano?.name || /gunung/i.test(item.title || '')
+              ? 'Gunung Api'
+              : 'MAGMA',
+            categoryColor: item.volcano?.name || /gunung/i.test(item.title || '')
+              ? 'bg-orange-600'
+              : 'bg-blue-700',
+            image: item.thumbnail || '',
+            source: 'MAGMA Indonesia, PVMBG',
+            publishedAt: item.date || null,
+            date: item.date
+              ? new Date(item.date).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })
+              : 'Tanggal tidak tersedia',
+            externalUrl: item.detail_url || null,
+          }))
+        : [];
+
+      if (gnewsResult.status === 'rejected' && magmaResult.status === 'rejected') {
+        throw new Error(gnewsResult.reason?.message || 'Gagal mengambil berita.');
+      }
+
+      const combined = [...gnews, ...magmaNews].sort((a, b) => {
+        const aTime = new Date(a.publishedAt || a.date || 0).getTime();
+        const bTime = new Date(b.publishedAt || b.date || 0).getTime();
+        return bTime - aTime;
+      });
+      setNewsList(combined);
     } catch (err) {
       console.error(err);
       setError(err.message);
@@ -152,8 +211,8 @@ export default function BeritaPage() {
                 <>
                   {/* FEATURED (hanya di halaman pertama) */}
                   {page === 1 && (
-                    <Link
-                      to={`/berita/${featured.id}`}
+                    <NewsLink
+                      item={featured}
                       className="group grid md:grid-cols-[1.6fr_1fr] gap-0 mt-6 bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow"
                     >
                       <div className="h-56 md:h-72 bg-gray-100 overflow-hidden">
@@ -188,19 +247,21 @@ export default function BeritaPage() {
 
                         <div className="mt-auto pt-3 flex items-center justify-between">
                           <span className="text-[11px] text-gray-400 truncate">{featured.source}</span>
-                          <span className="text-xs text-primary-700 font-medium">Baca →</span>
+                          <span className="text-xs text-primary-700 font-medium">
+                            {featured.externalUrl ? 'Buka di MAGMA ↗' : 'Baca →'}
+                          </span>
                         </div>
                       </div>
-                    </Link>
+                    </NewsLink>
                   )}
 
                   {/* NEWS GRID */}
                   {paginated.length > 0 && (
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-6">
                       {paginated.map((n) => (
-                        <Link
+                        <NewsLink
                           key={n.id}
-                          to={`/berita/${n.id}`}
+                          item={n}
                           className="group bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow flex flex-col"
                         >
                           <div className="h-32 bg-gray-100 overflow-hidden">
@@ -234,10 +295,12 @@ export default function BeritaPage() {
 
                             <div className="mt-2 flex items-center justify-between gap-2">
                               <span className="text-[11px] text-gray-400 truncate">{n.source}</span>
-                              <span className="text-xs text-primary-700 font-medium shrink-0">Baca →</span>
+                              <span className="text-xs text-primary-700 font-medium shrink-0">
+                                {n.externalUrl ? 'Buka MAGMA ↗' : 'Baca →'}
+                              </span>
                             </div>
                           </div>
-                        </Link>
+                        </NewsLink>
                       ))}
                     </div>
                   )}
