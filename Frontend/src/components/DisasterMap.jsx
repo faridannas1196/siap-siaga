@@ -17,12 +17,9 @@ import {
   Info,
   Eye,
   CheckCircle2,
-  Clock,
-  Search,
-  X
+  Clock
 } from 'lucide-react';
 import { reportService } from '../services/reportService';
-import { getMagmaReports, getMagmaVolcanoes } from '../services/magmaService';
 
 import { API_URL } from '../config';
 
@@ -70,21 +67,6 @@ function createBaseLayer(key) {
 function parseBmkgCoordinates(coordinates) {
   const [lat, lng] = String(coordinates || '').split(',').map(Number);
   return Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : null;
-}
-
-function getVolcanoStatusColor(statusLevel) {
-  const level = String(statusLevel || '').toUpperCase();
-  const colors = {
-    '1': '#16A34A',
-    I: '#16A34A',
-    '2': '#EAB308',
-    II: '#EAB308',
-    '3': '#F97316',
-    III: '#F97316',
-    '4': '#DC2626',
-    IV: '#DC2626'
-  };
-  return colors[level] || '#475569';
 }
 
 function escapeHtml(text = '') {
@@ -148,17 +130,6 @@ export default function DisasterMap({
   const [showLayerMenu, setShowLayerMenu] = useState(false);
   const [earthquake, setEarthquake] = useState(null);
   const [showEarthquake, setShowEarthquake] = useState(true);
-  const [volcanoes, setVolcanoes] = useState([]);
-  const [showVolcanoes, setShowVolcanoes] = useState(true);
-  const [magmaLoading, setMagmaLoading] = useState(true);
-  const [magmaError, setMagmaError] = useState(null);
-  const [showReportLookup, setShowReportLookup] = useState(false);
-  const [volcanoCode, setVolcanoCode] = useState('');
-  const [noticeNumber, setNoticeNumber] = useState('');
-  const [reportQuery, setReportQuery] = useState(null);
-  const [magmaReports, setMagmaReports] = useState([]);
-  const [reportsLoading, setReportsLoading] = useState(false);
-  const [reportsError, setReportsError] = useState(null);
 
   // Initialize Map
   useEffect(() => {
@@ -227,52 +198,6 @@ export default function DisasterMap({
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    getMagmaVolcanoes()
-      .then((data) => {
-        if (!cancelled) {
-          setVolcanoes(data);
-          setMagmaError(null);
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) setMagmaError(error.message);
-      })
-      .finally(() => {
-        if (!cancelled) setMagmaLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!reportQuery) return undefined;
-
-    let cancelled = false;
-    setReportsLoading(true);
-    setReportsError(null);
-    setMagmaReports([]);
-
-    getMagmaReports(reportQuery)
-      .then((data) => {
-        if (!cancelled) setMagmaReports(data);
-      })
-      .catch((error) => {
-        if (!cancelled) setReportsError(error.message);
-      })
-      .finally(() => {
-        if (!cancelled) setReportsLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [reportQuery]);
 
   // Fetch Reports
   const loadReports = async () => {
@@ -434,93 +359,6 @@ export default function DisasterMap({
       });
     }
 
-    // 3. Render status gunung api MAGMA
-    if (showVolcanoes) {
-      volcanoes.forEach((volcano) => {
-        const statusColor = getVolcanoStatusColor(volcano.statusLevel);
-        const levelText = escapeHtml(volcano.statusLevel);
-        const volcanoHtml = `
-          <div style="position:relative;width:38px;height:40px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))">
-            <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-              <path d="M4 26 14 8l4 7 3-4 8 15H4Z" fill="${statusColor}" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
-              <path d="m11 13 3-5 3 5M19 14l2-3 2 4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-            </svg>
-            <span style="position:absolute;right:-3px;top:-2px;min-width:16px;height:16px;padding:0 3px;border:1px solid white;border-radius:999px;background:#111827;color:white;font:700 9px/14px sans-serif;text-align:center">${levelText}</span>
-          </div>
-        `;
-        const volcanoIcon = L.divIcon({
-          html: volcanoHtml,
-          className: 'magma-volcano-marker',
-          iconSize: [38, 40],
-          iconAnchor: [19, 38],
-          popupAnchor: [0, -36]
-        });
-        const marker = L.marker([volcano.latitude, volcano.longitude], {
-          icon: volcanoIcon,
-          zIndexOffset: 500
-        });
-
-        const popup = document.createElement('div');
-        popup.className = 'p-3.5 text-xs max-w-xs';
-        const title = document.createElement('p');
-        title.className = 'font-bold text-gray-900 text-sm mb-2';
-        title.textContent = volcano.name;
-        popup.appendChild(title);
-
-        const level = document.createElement('p');
-        level.className = 'font-semibold text-gray-800';
-        level.textContent = `Level ${volcano.statusLevel}`;
-        popup.appendChild(level);
-
-        const status = document.createElement('p');
-        status.className = 'text-gray-700 mt-1';
-        status.textContent = volcano.status;
-        popup.appendChild(status);
-
-        const code = document.createElement('p');
-        code.className = 'text-gray-500 mt-1';
-        code.textContent = `Kode gunung: ${volcano.code}`;
-        popup.appendChild(code);
-
-        if (volcano.noticeNumber) {
-          const notice = document.createElement('p');
-          notice.className = 'text-gray-500 mt-1';
-          notice.textContent = `Notice: ${volcano.noticeNumber}`;
-          popup.appendChild(notice);
-        }
-
-        const updated = document.createElement('p');
-        updated.className = 'text-gray-500 mt-1';
-        updated.textContent = `Diperbarui: ${volcano.updatedAt}`;
-        popup.appendChild(updated);
-
-        const source = document.createElement('p');
-        source.className = 'text-gray-600 font-medium mt-2';
-        source.textContent = 'Sumber: MAGMA Indonesia, PVMBG';
-        popup.appendChild(source);
-
-        const disclaimer = document.createElement('p');
-        disclaimer.className = 'text-gray-500 mt-1';
-        disclaimer.textContent = 'Aplikasi ini bukan kanal peringatan resmi PVMBG.';
-        popup.appendChild(disclaimer);
-
-        const reportsButton = document.createElement('button');
-        reportsButton.type = 'button';
-        reportsButton.className = 'mt-3 text-primary-700 font-bold hover:underline';
-        reportsButton.textContent = 'Lihat laporan gunung ini';
-        reportsButton.addEventListener('click', () => {
-          setVolcanoCode(volcano.code);
-          setNoticeNumber('');
-          setReportQuery({ volcanoCode: volcano.code, noticeNumber: '' });
-          setShowReportLookup(true);
-        });
-        popup.appendChild(reportsButton);
-
-        marker.bindPopup(popup, { className: 'custom-leaflet-popup', minWidth: 250 });
-        layer.addLayer(marker);
-      });
-    }
-
     // 4. Render Gempa Terkini BMKG
     const quakePos = earthquake && parseBmkgCoordinates(earthquake.coordinates);
     if (showEarthquake && quakePos) {
@@ -572,24 +410,7 @@ export default function DisasterMap({
       layer.addLayer(quakeMarker);
     }
 
-  }, [reports, showReports, showEarthquake, earthquake, userLocation, mode, volcanoes, showVolcanoes]);
-
-  const handleReportSearch = (event) => {
-    event.preventDefault();
-    const query = {
-      volcanoCode: volcanoCode.trim(),
-      noticeNumber: noticeNumber.trim()
-    };
-
-    if (!query.volcanoCode && !query.noticeNumber) {
-      setReportsError('Masukkan kode gunung api atau nomor notice.');
-      setShowReportLookup(true);
-      return;
-    }
-
-    setReportQuery(query);
-    setShowReportLookup(true);
-  };
+  }, [reports, showReports, showEarthquake, earthquake, userLocation, mode]);
 
   // Focus to specific station if prop changes
   useEffect(() => {
@@ -643,134 +464,9 @@ export default function DisasterMap({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setShowVolcanoes((visible) => !visible)}
-            className={`px-2.5 py-1.5 rounded-xl border shadow-md text-xs font-semibold flex items-center gap-1.5 transition shrink-0 ${
-              showVolcanoes
-                ? 'bg-emerald-700 text-white border-emerald-700 hover:bg-emerald-800'
-                : 'bg-white/95 text-gray-600 border-gray-200 hover:bg-white'
-            }`}
-            title="Tampilkan/Sembunyikan status gunung MAGMA"
-          >
-            <Mountain size={13} />
-            <span className="hidden sm:inline">Gunung MAGMA</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/20">
-              {volcanoes.length}
-            </span>
-          </button>
-
         </div>
         )}
       </div>
-
-      {magmaLoading && (
-        <div className="absolute bottom-14 left-3 z-10 rounded-xl bg-white/95 border border-gray-200 px-3 py-2 shadow-md text-xs text-gray-600 flex items-center gap-2">
-          <Loader2 size={14} className="animate-spin text-emerald-700" />
-          Memuat status gunung MAGMA...
-        </div>
-      )}
-      {!magmaLoading && magmaError && (
-        <div role="status" className="absolute bottom-14 left-3 z-10 max-w-[min(90%,24rem)] rounded-xl bg-white/95 border border-amber-200 px-3 py-2 shadow-md text-xs text-amber-900">
-          Status gunung belum tersedia: {magmaError}
-        </div>
-      )}
-      {!magmaLoading && !magmaError && volcanoes.length === 0 && (
-        <div className="absolute bottom-14 left-3 z-10 rounded-xl bg-white/95 border border-gray-200 px-3 py-2 shadow-md text-xs text-gray-600">
-          Belum ada data gunung api dari MAGMA.
-        </div>
-      )}
-
-      {mode !== 'public' && (
-        <>
-          <button
-            type="button"
-            onClick={() => setShowReportLookup((visible) => !visible)}
-            className="absolute top-[88px] right-3 z-20 rounded-xl border border-gray-200 bg-white/95 px-3 py-2 shadow-md text-xs font-semibold text-gray-700 flex items-center gap-1.5 hover:bg-white"
-          >
-            <Search size={14} />
-            Laporan MAGMA
-          </button>
-
-          {showReportLookup && (
-            <section className="absolute top-[126px] right-3 z-30 w-[min(20rem,calc(100%-1.5rem))] max-h-[calc(100%-9rem)] overflow-y-auto rounded-xl border border-gray-200 bg-white/95 shadow-xl backdrop-blur-sm">
-              <div className="sticky top-0 flex items-center justify-between border-b border-gray-100 bg-white/95 px-3 py-2.5">
-                <h3 className="text-xs font-bold text-gray-800">Cari laporan gunung api</h3>
-                <button
-                  type="button"
-                  onClick={() => setShowReportLookup(false)}
-                  aria-label="Tutup pencarian laporan MAGMA"
-                  className="rounded-md p-1 text-gray-500 hover:bg-gray-100"
-                >
-                  <X size={15} />
-                </button>
-              </div>
-              <form onSubmit={handleReportSearch} className="space-y-2.5 p-3">
-                <label className="block text-[11px] font-medium text-gray-600">
-                  Kode gunung api
-                  <input
-                    value={volcanoCode}
-                    onChange={(event) => setVolcanoCode(event.target.value)}
-                    maxLength={100}
-                    className="mt-1 w-full rounded-lg border border-gray-200 px-2.5 py-2 text-xs text-gray-800 outline-none focus:border-primary-600"
-                    placeholder="Masukkan kode gunung"
-                  />
-                </label>
-                <label className="block text-[11px] font-medium text-gray-600">
-                  Nomor notice
-                  <input
-                    value={noticeNumber}
-                    onChange={(event) => setNoticeNumber(event.target.value)}
-                    maxLength={100}
-                    className="mt-1 w-full rounded-lg border border-gray-200 px-2.5 py-2 text-xs text-gray-800 outline-none focus:border-primary-600"
-                    placeholder="Opsional"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  disabled={reportsLoading}
-                  className="w-full rounded-lg bg-primary-700 px-3 py-2 text-xs font-semibold text-white hover:bg-primary-800 disabled:opacity-60 flex items-center justify-center gap-1.5"
-                >
-                  {reportsLoading
-                    ? <Loader2 size={13} className="animate-spin" />
-                    : <Search size={13} />}
-                  Cari laporan
-                </button>
-              </form>
-
-              {reportsError && (
-                <p role="alert" className="mx-3 mb-3 rounded-lg bg-amber-50 p-2 text-[11px] text-amber-800">
-                  {reportsError}
-                </p>
-              )}
-              {!reportsLoading && !reportsError && reportQuery && magmaReports.length === 0 && (
-                <p className="mx-3 mb-3 text-[11px] text-gray-500">Tidak ada laporan untuk pencarian ini.</p>
-              )}
-              {magmaReports.map((report, index) => (
-                <article key={`${report.noticeNumber}-${index}`} className="mx-3 mb-3 rounded-lg border border-gray-100 p-3">
-                  <p className="text-xs font-semibold text-gray-900">{report.title}</p>
-                  <p className="mt-1 text-[11px] text-gray-600">Notice: {report.noticeNumber}</p>
-                  {report.issuedAt && (
-                    <p className="mt-1 text-[11px] text-gray-500">Diterbitkan: {report.issuedAt}</p>
-                  )}
-                  {report.summary && (
-                    <p className="mt-2 whitespace-pre-wrap text-[11px] leading-relaxed text-gray-700">{report.summary}</p>
-                  )}
-                  {report.content && (
-                    <p className="mt-2 whitespace-pre-wrap text-[11px] leading-relaxed text-gray-700">{report.content}</p>
-                  )}
-                  <p className="mt-2 border-t border-gray-100 pt-2 text-[10px] font-medium text-gray-600">
-                    Sumber: MAGMA Indonesia, PVMBG
-                  </p>
-                  <p className="mt-1 text-[10px] text-gray-500">
-                    Aplikasi ini bukan kanal peringatan resmi PVMBG.
-                  </p>
-                </article>
-              ))}
-            </section>
-          )}
-        </>
-      )}
 
       {/* Lokasi Saya Button: Hanya untuk mode login / non-public */}
       {mode !== 'public' && (
@@ -862,13 +558,6 @@ export default function DisasterMap({
         </span>
         <span className="flex items-center gap-1">
           <span className="w-2.5 h-2.5 rounded-full bg-amber-600"></span> Longsor
-        </span>
-        <span className="flex items-center gap-1 font-semibold text-gray-800" title="Warna menunjukkan level status dari data MAGMA">
-          Gunung:
-          <span className="w-2.5 h-2.5 rounded-full bg-green-600"></span>I
-          <span className="w-2.5 h-2.5 rounded-full bg-yellow-500"></span>II
-          <span className="w-2.5 h-2.5 rounded-full bg-orange-500"></span>III
-          <span className="w-2.5 h-2.5 rounded-full bg-red-600"></span>IV
         </span>
         {earthquake && (
           <span className="flex items-center gap-1 font-semibold text-gray-800">
